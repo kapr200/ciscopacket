@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cisco IOS PTSA Trenér (R1 & S1)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+        }
+        .font-mono-code {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Vlastní scrollbar pro terminál a seznam úkolů */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+        .cursor-blink {
+            animation: blink 1s step-end infinite;
+        }
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col p-3 md:p-6">
+
+    <!-- Horní lišta -->
+    <header class="max-w-7xl w-full mx-auto mb-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-800/80 border border-slate-700 p-4 rounded-xl shadow-lg">
+        <div>
+            <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-full">CCNA ITN v7.00</span>
+                <h1 class="text-xl md:text-2xl font-bold text-white">PTSA Skills Trenér</h1>
+            </div>
+            <p class="text-sm text-slate-400 mt-1">Procvič si konfiguraci R1 a S1 zpaměti v interaktivním IOS terminálu.</p>
+        </div>
+
+        <!-- Výběr zařízení a ovládání -->
+        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div class="bg-slate-900 p-1 rounded-lg border border-slate-700 flex">
+                <button id="btn-device-r1" onclick="switchDevice('R1')" class="px-4 py-2 rounded-md text-sm font-semibold transition-all bg-blue-600 text-white shadow">
+                    Router R1
+                </button>
+                <button id="btn-device-s1" onclick="switchDevice('S1')" class="px-4 py-2 rounded-md text-sm font-semibold transition-all text-slate-400 hover:text-white">
+                    Switch S1
+                </button>
+            </div>
+            <button onclick="resetCurrentDevice()" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm font-medium rounded-lg border border-slate-600 transition-colors" title="Začít znovu aktuální zařízení">
+                🔄 Reset
+            </button>
+        </div>
+    </header>
+
+    <!-- Hlavní pracovní plocha -->
+    <main class="max-w-7xl w-full mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5">
+        
+        <!-- Levý sloupec: Zadání a postup -->
+        <section class="lg:col-span-5 flex flex-col bg-slate-800/60 border border-slate-700 rounded-xl shadow-xl overflow-hidden max-h-[82vh]">
+            <!-- Progress bar -->
+            <div class="p-4 bg-slate-800 border-b border-slate-700">
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-sm font-semibold text-slate-300" id="progress-title">Postup konfigurace: Router R1</span>
+                    <span class="text-sm font-bold text-emerald-400" id="progress-counter">0 / 0</span>
+                </div>
+                <div class="w-full bg-slate-900 rounded-full h-2.5 overflow-hidden border border-slate-700">
+                    <div id="progress-bar" class="bg-gradient-to-r from-blue-500 to-emerald-400 h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Aktuální úkol (zvýrazněný) -->
+            <div id="active-task-box" class="p-4 bg-blue-950/40 border-b border-blue-500/30">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="text-xs font-bold uppercase tracking-wider text-blue-400" id="active-part-label">Aktuální úkol</span>
+                    <div class="flex gap-2">
+                        <button onclick="showHint()" class="text-xs px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-md transition-colors">
+                            💡 Nápověda
+                        </button>
+                        <button onclick="revealAnswer()" class="text-xs px-2.5 py-1 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 rounded-md transition-colors">
+                            👁️ Ukázat příkaz
+                        </button>
+                    </div>
+                </div>
+                <p id="active-task-desc" class="text-base font-semibold text-white leading-snug mt-1">
+                    Načítám zadání...
+                </p>
+                <div id="hint-box" class="hidden mt-3 p-2.5 bg-slate-900/90 border border-amber-500/30 rounded-lg text-xs font-mono-code text-amber-300">
+                </div>
+            </div>
+
+            <!-- Seznam všech kroků -->
+            <div id="steps-list" class="p-4 overflow-y-auto flex-1 space-y-2.5">
+                <!-- Kroky se vygenerují dynamicky přes JS -->
+            </div>
+        </section>
+
+        <!-- Pravý sloupec: Cisco IOS Terminál -->
+        <section class="lg:col-span-7 flex flex-col bg-[#0a0e17] border border-slate-700 rounded-xl shadow-2xl overflow-hidden max-h-[82vh]">
+            <!-- Hlavička okna terminálu -->
+            <div class="bg-slate-800 px-4 py-2.5 border-b border-slate-700 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="w-3 h-3 rounded-full bg-rose-500"></span>
+                    <span class="w-3 h-3 rounded-full bg-amber-500"></span>
+                    <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+                    <span class="ml-2 text-xs font-mono-code text-slate-300" id="terminal-header-title">PC-A — Terminal (RS232 Console to R1)</span>
+                </div>
+                <span class="text-xs text-slate-400 hidden sm:inline">Stiskni <kbd class="px-1.5 py-0.5 bg-slate-700 rounded text-slate-200">Enter</kbd> pro odeslání</span>
+            </div>
+
+            <!-- Výstup terminálu -->
+            <div id="terminal-output" onclick="focusInput()" class="p-4 font-mono-code text-sm text-emerald-400 overflow-y-auto flex-1 space-y-1 cursor-text leading-relaxed">
+                <!-- Historie příkazů -->
+            </div>
+
+            <!-- Vstupní řádek -->
+            <div class="p-3 bg-slate-900/90 border-t border-slate-800 flex items-center gap-2 font-mono-code text-sm">
+                <span id="terminal-prompt" class="text-emerald-400 font-bold whitespace-nowrap select-none">Router&gt;</span>
+                <input 
+                    type="text" 
+                    id="terminal-input" 
+                    autocomplete="off" 
+                    autocorrect="off" 
+                    autocapitalize="off" 
+                    spellcheck="false"
+                    placeholder="Napiš IOS příkaz..."
+                    class="w-full bg-transparent text-white focus:outline-none placeholder-slate-600"
+                >
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Modální okno po dokončení zařízení -->
+    <div id="completion-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl text-center">
+            <div class="w-16 h-16 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl border border-emerald-500/30">
+                🎉
+            </div>
+            <h2 class="text-2xl font-bold text-white mb-2" id="modal-title">Zařízení dokončeno!</h2>
+            <p class="text-slate-300 text-sm mb-6" id="modal-desc">
+                Skvělá práce! Úspěšně jsi nakonfiguroval všechny kroky zpaměti.
+            </p>
+            <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                <button onclick="closeModal(); resetCurrentDevice();" class="px-4 py-2.5 bg-slate-700 hover:bg-slate-600 text-white rounded-xl text-sm font-semibold transition-colors">
+                    Procvičit znovu
+                </button>
+                <button id="modal-next-btn" onclick="closeModal(); switchToOtherDevice();" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-sm font-semibold transition-colors">
+                    Přejít na další zařízení →
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Definice všech kroků pro Router R1 a Switch S1 přesně podle zadání
+        const SCENARIOS = {
+            R1: {
+                initialHostname: 'Router',
+                terminalTitle: 'PC-A — Terminal (Console -> R1)',
+                welcomeMsg: 'Cisco IOS Software, ISR4300 Software (X86_64_LINUX_IOSD-UNIVERSALK9-M)\nPress RETURN to get started!',
+                steps: [
+                    {
+                        part: 'Příprava',
+                        desc: 'Vstup do privilegovaného režimu (Privileged EXEC mode).',
+                        hint: 'Příkaz začíná na "en..."',
+                        example: 'enable',
+                        validate: (cmd, state) => state.mode === 'user' && /^en(a(b(l(e)?)?)?)?$/i.test(cmd),
+                        apply: (state) => { state.mode = 'priv'; }
+                    },
+                    {
+                        part: 'Příprava',
+                        desc: 'Vstup do globálního konfiguračního režimu.',
+                        hint: 'Příkaz: configure terminal (nebo conf t)',
+                        example: 'configure terminal',
+                        validate: (cmd, state) => state.mode === 'priv' && /^conf(i(g(u(r(e)?)?)?)?)?\s+t(e(r(m(i(n(a(l)?)?)?)?)?)?)?$/i.test(cmd),
+                        apply: (state) => { state.mode = 'config'; }
+                    },
+                    {
+                        part: 'Part 3 - Step 1a',
+                        desc: 'Vypni DNS překlad (zabraňuje zdržení při překlepu v příkazu).',
+                        hint: 'no ip domain-...',
+                        example: 'no ip domain-lookup',
+                        validate: (cmd, state) => state.mode === 'config' && /^no\s+ip\s+domain-?lookup$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 3 - Step 1b',
+                        desc: 'Nastav název (hostname) routeru na R1.',
+                        hint: 'hostname [název]',
+                        example: 'hostname R1',
+                        validate: (cmd, state) => state.mode === 'config' && /^hostname\s+R1$/.test(cmd),
+                        apply: (state) => { state.hostname = 'R1'; }
+                    },
+                    {
+                        part: 'Part 3 - Step 1d',
+                        desc: 'Nastav MOTD banner: Unauthorized access to this device is prohibited!',
+                        hint: 'banner motd #Unauthorized access to this device is prohibited!#',
+                        example: 'banner motd #Unauthorized access to this device is prohibited!#',
+                        validate: (cmd, state) => {
+                            if (state.mode !== 'config') return false;
+                            const m = cmd.match(/^banner\s+motd\s+([^\s])(.*)\1$/i);
+                            return m && m[2] === 'Unauthorized access to this device is prohibited!';
+                        },
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 3 - Step 1e',
+                        desc: 'Přejdi do konfigurace konzolové linky (line console 0).',
+                        hint: 'line console 0 (nebo line con 0)',
+                        example: 'line console 0',
+                        validate: (cmd, state) => state.mode === 'config' && /^line\s+con(s(o(l(e)?)?)?)?\s+0$/i.test(cmd),
+                        apply: (state) => { state.mode = 'line'; }
+                    },
+                    {
+                        part: 'Part 3 - Step 1e',
+                        desc: 'Nastav heslo konzole na C@nsPassw!',
+                        hint: 'password [heslo]',
+                        example: 'password C@nsPassw!',
+                        validate: (cmd, state) => state.mode === 'line' && /^password\s+C@nsPassw!$/.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 3 - Step 1e',
+                        desc: 'Zapni kontrolu hesla při přihlášení na konzoli.',
+                        hint: 'Jednoslovný příkaz: login',
+                        example: 'login',
+                        validate: (cmd, state) => state.mode === 'line' && /^login$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 3 - Step 1e',
+                        desc: 'Vrať se zpět do globálního konfiguračního režimu.',
+                        hint: 'exit',
+                        example: 'exit',
+                        validate: (cmd, state) => state.mode === 'line' && /^exit$/i.test(cmd),
+                        apply: (state) => { state.mode = 'config'; }
+                    },
+                    {
+                        part: 'Part 3 - Step 2a (G0/0/0)',
+                        desc: 'Otevři konfiguraci rozhraní GigabitEthernet 0/0/0 (LAN 2 - Subnet B).',
+                        hint: 'interface gigabitethernet 0/0/0 (nebo int g0/0/0)',
+                        example: 'interface gigabitethernet 0/0/0',
+                        validate: (cmd, state) => state.mode === 'config' && /^int(e(r(f(a(c(e)?)?)?)?)?)?\s+g(i(g(a(b(i(t(e(t(h(e(r(n(e(t)?)?)?)?)?)?)?)?)?)?)?)?)?)?\s*0\/0\/0$/i.test(cmd),
+                        apply: (state) => { state.mode = 'if'; }
+                    },
+                    {
+                        part: 'Part 3 - Step 2a (G0/0/0)',
+                        desc: 'Nastav popis rozhraní G0/0/0 na: Connect to Subnet B',
+                        hint: 'description Connect to Subnet B',
+                        example: 'description Connect to Subnet B',
+                        validate: (cmd, state) => state.mode === 'if' && /^desc(r(i(p(t(i(o(n)?)?)?)?)?)?)?\s+Connect to Subnet B$/.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 3 - Step 2a (G0/0/0)',
+                        desc: 'Nastav první použitelnou IP adresu 2. podsítě: 192.168.10.129 s maskou 255.255.255.192 (/26).',
+                        hint: 'ip address 192.168.10.129 255.255.255.192',
+                        example: 'ip address 192.168.10.129 255.255.255.192',
+                        validate: (cmd, state) => state.mode === 'if' && /^ip\s+add(r(e(s(s)?)?)?)?\s+192\.168\.10\.129\s+255\.255\.255\.192$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 3 - Step 2a (G0/0/0)',
+                        desc: 'Zapni (nahoď) rozhraní G0/0/0.',
+                        hint: 'no shutdown (nebo no sh)',
+                        example: 'no shutdown',
+                        validate: (cmd, state) => state.mode === 'if' && /^no\s+sh(u(t(d(o(w(n)?)?)?)?)?)?$/i.test(cmd),
+                        apply: () => {},
+                        output: '%LINK-5-CHANGED: Interface GigabitEthernet0/0/0, changed state to up'
+                    },
+                    {
+                        part: 'Part 3 - Step 2a (G0/0/0)',
+                        desc: 'Opusť konfiguraci rozhraní G0/0/0.',
+                        hint: 'exit',
+                        example: 'exit',
+                        validate: (cmd, state) => state.mode === 'if' && /^exit$/i.test(cmd),
+                        apply: (state) => { state.mode = 'config'; }
+                    },
+                    {
+                        part: 'Part 3 - Step 2a (G0/0/1)',
+                        desc: 'Otevři konfiguraci rozhraní GigabitEthernet 0/0/1 (LAN 1 - Subnet A).',
+                        hint: 'interface gigabitethernet 0/0/1 (nebo int g0/0/1)',
+                        example: 'interface gigabitethernet 0/0/1',
+                        validate: (cmd, state) => state.mode === 'config' && /^int(e(r(f(a(c(e)?)?)?)?)?)?\s+g(i(g(a(b(i(t(e(t(h(e(r(n(e(t)?)?)?)?)?)?)?)?)?)?)?)?)?)?\s*0\/0\/1$/i.test(cmd),
+                        apply: (state) => { state.mode = 'if'; }
+                    },
+                    {
+                        part: 'Part 3 - Step 2a (G0/0/1)',
+                        desc: 'Nastav popis rozhraní G0/0/1 na: Connect to Subnet A',
+                        hint: 'description Connect to Subnet A',
+                        example: 'description Connect to Subnet A',
+                        validate: (cmd, state) => state.mode === 'if' && /^desc(r(i(p(t(i(o(n)?)?)?)?)?)?)?\s+Connect to Subnet A$/.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 3 - Step 2a (G0/0/1)',
+                        desc: 'Nastav první použitelnou IP adresu 1. podsítě: 192.168.10.1 s maskou 255.255.255.128 (/25).',
+                        hint: 'ip address 192.168.10.1 255.255.255.128',
+                        example: 'ip address 192.168.10.1 255.255.255.128',
+                        validate: (cmd, state) => state.mode === 'if' && /^ip\s+add(r(e(s(s)?)?)?)?\s+192\.168\.10\.1\s+255\.255\.255\.128$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 3 - Step 2a (G0/0/1)',
+                        desc: 'Zapni (nahoď) rozhraní G0/0/1.',
+                        hint: 'no shutdown',
+                        example: 'no shutdown',
+                        validate: (cmd, state) => state.mode === 'if' && /^no\s+sh(u(t(d(o(w(n)?)?)?)?)?)?$/i.test(cmd),
+                        apply: () => {},
+                        output: '%LINK-5-CHANGED: Interface GigabitEthernet0/0/1, changed state to up'
+                    },
+                    {
+                        part: 'Part 3 - Step 2a (G0/0/1)',
+                        desc: 'Opusť konfiguraci rozhraní G0/0/1.',
+                        hint: 'exit',
+                        example: 'exit',
+                        validate: (cmd, state) => state.mode === 'if' && /^exit$/i.test(cmd),
+                        apply: (state) => { state.mode = 'config'; }
+                    },
+                    {
+                        part: 'Part 4 - Step 1a',
+                        desc: 'Nastav šifrované heslo do privilegovaného režimu na: DontTellAnyone',
+                        hint: 'enable secret [heslo]',
+                        example: 'enable secret DontTellAnyone',
+                        validate: (cmd, state) => state.mode === 'config' && /^enable\s+secret\s+DontTellAnyone$/.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 4 - Step 1b',
+                        desc: 'Zašifruj všechna nešifrovaná (plaintext) hesla v konfiguraci.',
+                        hint: 'service password-encryption',
+                        example: 'service password-encryption',
+                        validate: (cmd, state) => state.mode === 'config' && /^service\s+password-encryption$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 4 - Step 1c',
+                        desc: 'Nastav minimální délku hesla na 10 znaků.',
+                        hint: 'security passwords min-length 10',
+                        example: 'security passwords min-length 10',
+                        validate: (cmd, state) => state.mode === 'config' && /^security\s+passwords\s+min-length\s+10$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 4 - Step 2a',
+                        desc: 'Nastav doménové jméno na: netsec.com',
+                        hint: 'ip domain-name netsec.com',
+                        example: 'ip domain-name netsec.com',
+                        validate: (cmd, state) => state.mode === 'config' && /^ip\s+domain-?name\s+netsec\.com$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 4 - Step 2b',
+                        desc: 'Vytvoř lokálního uživatele netadmin se šifrovaným heslem (secret) Ci$co12345',
+                        hint: 'username netadmin secret Ci$co12345',
+                        example: 'username netadmin secret Ci$co12345',
+                        validate: (cmd, state) => state.mode === 'config' && /^username\s+netadmin\s+secret\s+Ci\$co12345$/.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 4 - Step 2c',
+                        desc: 'Otevři konfiguraci všech VTY linek (0 až 15).',
+                        hint: 'line vty 0 15',
+                        example: 'line vty 0 15',
+                        validate: (cmd, state) => state.mode === 'config' && /^line\s+vty\s+0\s+15$/i.test(cmd),
+                        apply: (state) => { state.mode = 'line'; }
+                    },
+                    {
+                        part: 'Part 4 - Step 2c',
+                        desc: 'Nastav přihlašování na VTY linkách pomocí lokální databáze uživatelů.',
+                        hint: 'login local',
+                        example: 'login local',
+                        validate: (cmd, state) => state.mode === 'line' && /^login\s+local$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 4 - Step 2d',
+                        desc: 'Povol na VTY linkách pouze protokol SSH.',
+                        hint: 'transport input ssh',
+                        example: 'transport input ssh',
+                        validate: (cmd, state) => state.mode === 'line' && /^transport\s+input\s+ssh$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 4 - Step 2d',
+                        desc: 'Vrať se zpět do globálního konfiguračního režimu.',
+                        hint: 'exit',
+                        example: 'exit',
+                        validate: (cmd, state) => state.mode === 'line' && /^exit$/i.test(cmd),
+                        apply: (state) => { state.mode = 'config'; }
+                    },
+                    {
+                        part: 'Part 4 - Step 2e',
+                        desc: 'Vygeneruj RSA klíč s délkou modulu 1024 bitů (na jeden řádek bez dotazu).',
+                        hint: 'crypto key generate rsa general-keys modulus 1024',
+                        example: 'crypto key generate rsa general-keys modulus 1024',
+                        validate: (cmd, state) => state.mode === 'config' && /^crypto\s+key\s+generate\s+rsa\s+general-keys\s+modulus\s+1024$/i.test(cmd),
+                        apply: () => {},
+                        output: 'The name for the keys will be: R1.netsec.com\n% Generating 1024 bit RSA keys, keys will be non-exportable...\n[OK] (elapsed time was 1 seconds)'
+                    },
+                    {
+                        part: 'Uložení',
+                        desc: 'Ukonči konfigurační režim a vrať se do privilegovaného režimu (end).',
+                        hint: 'end (nebo Ctrl+Z)',
+                        example: 'end',
+                        validate: (cmd, state) => state.mode === 'config' && /^end$/i.test(cmd),
+                        apply: (state) => { state.mode = 'priv'; },
+                        output: '%SYS-5-CONFIG_I: Configured from console by console'
+                    },
+                    {
+                        part: 'Uložení',
+                        desc: 'Ulož běžící konfiguraci do NVRAM (startup-config).',
+                        hint: 'copy running-config startup-config (nebo wr / copy run start)',
+                        example: 'copy running-config startup-config',
+                        validate: (cmd, state) => state.mode === 'priv' && (/^copy\s+run(n(i(n(g(-c(o(n(f(i(g)?)?)?)?)?)?)?)?)?)?\s+start(u(p(-c(o(n(f(i(g)?)?)?)?)?)?)?)?$/i.test(cmd) || /^wr(i(t(e)?)?)?$/i.test(cmd)),
+                        apply: () => {},
+                        output: 'Destination filename [startup-config]? \nBuilding configuration...\n[OK]'
+                    }
+                ]
+            },
+
+            S1: {
+                initialHostname: 'Switch',
+                terminalTitle: 'PC-B — Terminal (Console -> S1)',
+                welcomeMsg: 'Cisco IOS Software, C2960 Software (C2960-LANBASEK9-M)\nPress RETURN to get started!',
+                steps: [
+                    {
+                        part: 'Příprava',
+                        desc: 'Vstup do privilegovaného režimu (Privileged EXEC mode).',
+                        hint: 'enable',
+                        example: 'enable',
+                        validate: (cmd, state) => state.mode === 'user' && /^en(a(b(l(e)?)?)?)?$/i.test(cmd),
+                        apply: (state) => { state.mode = 'priv'; }
+                    },
+                    {
+                        part: 'Příprava',
+                        desc: 'Vstup do globálního konfiguračního režimu.',
+                        hint: 'configure terminal (nebo conf t)',
+                        example: 'configure terminal',
+                        validate: (cmd, state) => state.mode === 'priv' && /^conf(i(g(u(r(e)?)?)?)?)?\s+t(e(r(m(i(n(a(l)?)?)?)?)?)?)?$/i.test(cmd),
+                        apply: (state) => { state.mode = 'config'; }
+                    },
+                    {
+                        part: 'Part 3 - Step 1a',
+                        desc: 'Vypni DNS překlad.',
+                        hint: 'no ip domain-lookup',
+                        example: 'no ip domain-lookup',
+                        validate: (cmd, state) => state.mode === 'config' && /^no\s+ip\s+domain-?lookup$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 3 - Step 1c',
+                        desc: 'Nastav název (hostname) switche na S1.',
+                        hint: 'hostname S1',
+                        example: 'hostname S1',
+                        validate: (cmd, state) => state.mode === 'config' && /^hostname\s+S1$/.test(cmd),
+                        apply: (state) => { state.hostname = 'S1'; }
+                    },
+                    {
+                        part: 'Part 3 - Step 1d',
+                        desc: 'Nastav MOTD banner: Unauthorized access to this device is prohibited!',
+                        hint: 'banner motd #Unauthorized access to this device is prohibited!#',
+                        example: 'banner motd #Unauthorized access to this device is prohibited!#',
+                        validate: (cmd, state) => {
+                            if (state.mode !== 'config') return false;
+                            const m = cmd.match(/^banner\s+motd\s+([^\s])(.*)\1$/i);
+                            return m && m[2] === 'Unauthorized access to this device is prohibited!';
+                        },
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 3 - Step 1e',
+                        desc: 'Otevři konfiguraci konzolové linky (line console 0).',
+                        hint: 'line console 0',
+                        example: 'line console 0',
+                        validate: (cmd, state) => state.mode === 'config' && /^line\s+con(s(o(l(e)?)?)?)?\s+0$/i.test(cmd),
+                        apply: (state) => { state.mode = 'line'; }
+                    },
+                    {
+                        part: 'Part 3 - Step 1e',
+                        desc: 'Nastav heslo konzole na C@nsPassw!',
+                        hint: 'password C@nsPassw!',
+                        example: 'password C@nsPassw!',
+                        validate: (cmd, state) => state.mode === 'line' && /^password\s+C@nsPassw!$/.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 3 - Step 1e',
+                        desc: 'Zapni kontrolu hesla při přihlášení na konzoli.',
+                        hint: 'login',
+                        example: 'login',
+                        validate: (cmd, state) => state.mode === 'line' && /^login$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 3 - Step 1e',
+                        desc: 'Vrať se zpět do globálního konfiguračního režimu.',
+                        hint: 'exit',
+                        example: 'exit',
+                        validate: (cmd, state) => state.mode === 'line' && /^exit$/i.test(cmd),
+                        apply: (state) => { state.mode = 'config'; }
+                    },
+                    {
+                        part: 'Part 3 - Step 2b (VLAN 1)',
+                        desc: 'Otevři virtuální rozhraní SVI VLAN 1.',
+                        hint: 'interface vlan 1 (nebo int vlan 1)',
+                        example: 'interface vlan 1',
+                        validate: (cmd, state) => state.mode === 'config' && /^int(e(r(f(a(c(e)?)?)?)?)?)?\s+vlan\s*1$/i.test(cmd),
+                        apply: (state) => { state.mode = 'if'; }
+                    },
+                    {
+                        part: 'Part 3 - Step 2b (VLAN 1)',
+                        desc: 'Nastav popis rozhraní VLAN 1 na: Switch Subnet A',
+                        hint: 'description Switch Subnet A',
+                        example: 'description Switch Subnet A',
+                        validate: (cmd, state) => state.mode === 'if' && /^desc(r(i(p(t(i(o(n)?)?)?)?)?)?)?\s+Switch Subnet A$/.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 3 - Step 2b (VLAN 1)',
+                        desc: 'Nastav druhou použitelnou IP adresu LAN 1: 192.168.10.2 s maskou 255.255.255.128.',
+                        hint: 'ip address 192.168.10.2 255.255.255.128',
+                        example: 'ip address 192.168.10.2 255.255.255.128',
+                        validate: (cmd, state) => state.mode === 'if' && /^ip\s+add(r(e(s(s)?)?)?)?\s+192\.168\.10\.2\s+255\.255\.255\.128$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 3 - Step 2b (VLAN 1)',
+                        desc: 'Zapni (nahoď) rozhraní VLAN 1.',
+                        hint: 'no shutdown',
+                        example: 'no shutdown',
+                        validate: (cmd, state) => state.mode === 'if' && /^no\s+sh(u(t(d(o(w(n)?)?)?)?)?)?$/i.test(cmd),
+                        apply: () => {},
+                        output: '%LINK-5-CHANGED: Interface Vlan1, changed state to up'
+                    },
+                    {
+                        part: 'Part 3 - Step 2b (VLAN 1)',
+                        desc: 'Opusť konfiguraci rozhraní VLAN 1.',
+                        hint: 'exit',
+                        example: 'exit',
+                        validate: (cmd, state) => state.mode === 'if' && /^exit$/i.test(cmd),
+                        apply: (state) => { state.mode = 'config'; }
+                    },
+                    {
+                        part: 'Part 3 - Step 2b (Gateway)',
+                        desc: 'Nastav výchozí bránu (default gateway) switche na IP adresu routeru R1: 192.168.10.1',
+                        hint: 'ip default-gateway 192.168.10.1',
+                        example: 'ip default-gateway 192.168.10.1',
+                        validate: (cmd, state) => state.mode === 'config' && /^ip\s+default-gateway\s+192\.168\.10\.1$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 4 - Step 1a',
+                        desc: 'Nastav šifrované heslo do privilegovaného režimu na: DontTellAnyone',
+                        hint: 'enable secret DontTellAnyone',
+                        example: 'enable secret DontTellAnyone',
+                        validate: (cmd, state) => state.mode === 'config' && /^enable\s+secret\s+DontTellAnyone$/.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 4 - Step 1b',
+                        desc: 'Zašifruj všechna nešifrovaná (plaintext) hesla v konfiguraci.',
+                        hint: 'service password-encryption',
+                        example: 'service password-encryption',
+                        validate: (cmd, state) => state.mode === 'config' && /^service\s+password-encryption$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 4 - Step 2a',
+                        desc: 'Nastav doménové jméno na: netsec.com',
+                        hint: 'ip domain-name netsec.com',
+                        example: 'ip domain-name netsec.com',
+                        validate: (cmd, state) => state.mode === 'config' && /^ip\s+domain-?name\s+netsec\.com$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 4 - Step 2b',
+                        desc: 'Vytvoř lokálního uživatele netadmin se šifrovaným heslem (secret) Ci$co12345',
+                        hint: 'username netadmin secret Ci$co12345',
+                        example: 'username netadmin secret Ci$co12345',
+                        validate: (cmd, state) => state.mode === 'config' && /^username\s+netadmin\s+secret\s+Ci\$co12345$/.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 4 - Step 2c',
+                        desc: 'Otevři konfiguraci všech VTY linek (0 až 15).',
+                        hint: 'line vty 0 15',
+                        example: 'line vty 0 15',
+                        validate: (cmd, state) => state.mode === 'config' && /^line\s+vty\s+0\s+15$/i.test(cmd),
+                        apply: (state) => { state.mode = 'line'; }
+                    },
+                    {
+                        part: 'Part 4 - Step 2c',
+                        desc: 'Nastav přihlašování na VTY linkách pomocí lokální databáze uživatelů.',
+                        hint: 'login local',
+                        example: 'login local',
+                        validate: (cmd, state) => state.mode === 'line' && /^login\s+local$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 4 - Step 2d',
+                        desc: 'Povol na VTY linkách pouze protokol SSH.',
+                        hint: 'transport input ssh',
+                        example: 'transport input ssh',
+                        validate: (cmd, state) => state.mode === 'line' && /^transport\s+input\s+ssh$/i.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 4 - Step 2d',
+                        desc: 'Vrať se zpět do globálního konfiguračního režimu.',
+                        hint: 'exit',
+                        example: 'exit',
+                        validate: (cmd, state) => state.mode === 'line' && /^exit$/i.test(cmd),
+                        apply: (state) => { state.mode = 'config'; }
+                    },
+                    {
+                        part: 'Part 4 - Step 2e',
+                        desc: 'Vygeneruj RSA klíč s délkou modulu 1024 bitů (na jeden řádek bez dotazu).',
+                        hint: 'crypto key generate rsa general-keys modulus 1024',
+                        example: 'crypto key generate rsa general-keys modulus 1024',
+                        validate: (cmd, state) => state.mode === 'config' && /^crypto\s+key\s+generate\s+rsa\s+general-keys\s+modulus\s+1024$/i.test(cmd),
+                        apply: () => {},
+                        output: 'The name for the keys will be: S1.netsec.com\n% Generating 1024 bit RSA keys, keys will be non-exportable...\n[OK] (elapsed time was 1 seconds)'
+                    },
+                    {
+                        part: 'Part 4 - Step 3a',
+                        desc: 'Vyber rozsah všech nepoužívaných portů najednou (Fa0/1-4, Fa0/7-24 a Gi0/1-2).',
+                        hint: 'interface range fastethernet 0/1 - 4, fastethernet 0/7 - 24, gigabitethernet 0/1 - 2',
+                        example: 'interface range fastethernet 0/1 - 4, fastethernet 0/7 - 24, gigabitethernet 0/1 - 2',
+                        validate: (cmd, state) => {
+                            if (state.mode !== 'config') return false;
+                            // Normalizace mezer kolem pomlček a čárek pro snadnější psaní
+                            const normalized = cmd.toLowerCase().replace(/\s*-\s*/g, '-').replace(/\s*,\s*/g, ',').replace(/\s+/g, ' ');
+                            return /^int(e(r(f(a(c(e)?)?)?)?)?)? range f(a(s(t(e(t(h(e(r(n(e(t)?)?)?)?)?)?)?)?)?)?)?\s*0\/1-4,f(a(s(t(e(t(h(e(r(n(e(t)?)?)?)?)?)?)?)?)?)?)?\s*0\/7-24,g(i(g(a(b(i(t(e(t(h(e(r(n(e(t)?)?)?)?)?)?)?)?)?)?)?)?)?)?\s*0\/1-2$/.test(normalized);
+                        },
+                        apply: (state) => { state.mode = 'if-range'; }
+                    },
+                    {
+                        part: 'Part 4 - Step 3a',
+                        desc: 'Nastav popis nepoužívaných portů na: Unused switch ports',
+                        hint: 'description Unused switch ports',
+                        example: 'description Unused switch ports',
+                        validate: (cmd, state) => state.mode === 'if-range' && /^desc(r(i(p(t(i(o(n)?)?)?)?)?)?)?\s+Unused switch ports$/.test(cmd),
+                        apply: () => {}
+                    },
+                    {
+                        part: 'Part 4 - Step 3b',
+                        desc: 'Administrativně vypni všechny vybrané nepoužívané porty.',
+                        hint: 'shutdown (nebo sh)',
+                        example: 'shutdown',
+                        validate: (cmd, state) => state.mode === 'if-range' && /^sh(u(t(d(o(w(n)?)?)?)?)?)?$/i.test(cmd),
+                        apply: () => {},
+                        output: '%LINK-5-CHANGED: Interface range changed state to administratively down'
+                    },
+                    {
+                        part: 'Part 4 - Step 3b',
+                        desc: 'Opusť konfiguraci rozsahu rozhraní.',
+                        hint: 'exit',
+                        example: 'exit',
+                        validate: (cmd, state) => state.mode === 'if-range' && /^exit$/i.test(cmd),
+                        apply: (state) => { state.mode = 'config'; }
+                    },
+                    {
+                        part: 'Uložení',
+                        desc: 'Ukonči konfigurační režim a vrať se do privilegovaného režimu (end).',
+                        hint: 'end',
+                        example: 'end',
+                        validate: (cmd, state) => state.mode === 'config' && /^end$/i.test(cmd),
+                        apply: (state) => { state.mode = 'priv'; },
+                        output: '%SYS-5-CONFIG_I: Configured from console by console'
+                    },
+                    {
+                        part: 'Uložení',
+                        desc: 'Ulož běžící konfiguraci do NVRAM (startup-config).',
+                        hint: 'copy running-config startup-config',
+                        example: 'copy running-config startup-config',
+                        validate: (cmd, state) => state.mode === 'priv' && (/^copy\s+run(n(i(n(g(-c(o(n(f(i(g)?)?)?)?)?)?)?)?)?)?\s+start(u(p(-c(o(n(f(i(g)?)?)?)?)?)?)?)?$/i.test(cmd) || /^wr(i(t(e)?)?)?$/i.test(cmd)),
+                        apply: () => {},
+                        output: 'Destination filename [startup-config]? \nBuilding configuration...\n[OK]'
+                    }
+                ]
+            }
+        };
+
+        // Stav aplikace
+        let currentDevice = 'R1';
+        let deviceStates = {
+            R1: { stepIndex: 0, hostname: 'Router', mode: 'user', history: [], cmdHistory: [], cmdHistoryPos: -1 },
+            S1: { stepIndex: 0, hostname: 'Switch', mode: 'user', history: [], cmdHistory: [], cmdHistoryPos: -1 }
+        };
+
+        const inputEl = document.getElementById('terminal-input');
+        const outputEl = document.getElementById('terminal-output');
+        const promptEl = document.getElementById('terminal-prompt');
+
+        // Sestavení Cisco IOS promptu podle režimu
+        function getPromptString(state) {
+            const h = state.hostname;
+            switch (state.mode) {
+                case 'user': return `${h}>`;
+                case 'priv': return `${h}#`;
+                case 'config': return `${h}(config)#`;
+                case 'line': return `${h}(config-line)#`;
+                case 'if': return `${h}(config-if)#`;
+                case 'if-range': return `${h}(config-if-range)#`;
+                default: return `${h}>`;
+            }
+        }
+
+        // Inicializace zařízení
+        function initDevice(devKey) {
+            const scenario = SCENARIOS[devKey];
+            deviceStates[devKey] = {
+                stepIndex: 0,
+                hostname: scenario.initialHostname,
+                mode: 'user',
+                history: [{ type: 'system', text: scenario.welcomeMsg }],
+                cmdHistory: [],
+                cmdHistoryPos: -1
+            };
+        }
+
+        // Přepnutí mezi R1 a S1
+        function switchDevice(devKey) {
+            currentDevice = devKey;
+            
+            // Styly tlačítek
+            const btnR1 = document.getElementById('btn-device-r1');
+            const btnS1 = document.getElementById('btn-device-s1');
+            if (devKey === 'R1') {
+                btnR1.className = 'px-4 py-2 rounded-md text-sm font-semibold transition-all bg-blue-600 text-white shadow';
+                btnS1.className = 'px-4 py-2 rounded-md text-sm font-semibold transition-all text-slate-400 hover:text-white';
+            } else {
+                btnS1.className = 'px-4 py-2 rounded-md text-sm font-semibold transition-all bg-blue-600 text-white shadow';
+                btnR1.className = 'px-4 py-2 rounded-md text-sm font-semibold transition-all text-slate-400 hover:text-white';
+            }
+
+            if (deviceStates[devKey].history.length === 0) {
+                initDevice(devKey);
+            }
+
+            hideHint();
+            renderUI();
+            focusInput();
+        }
+
+        function switchToOtherDevice() {
+            switchDevice(currentDevice === 'R1' ? 'S1' : 'R1');
+        }
+
+        function resetCurrentDevice() {
+            initDevice(currentDevice);
+            hideHint();
+            renderUI();
+            focusInput();
+        }
+
+        function focusInput() {
+            inputEl.focus();
+        }
+
+        // Zobrazení nápovědy / odpovědi
+        function showHint() {
+            const scenario = SCENARIOS[currentDevice];
+            const state = deviceStates[currentDevice];
+            if (state.stepIndex >= scenario.steps.length) return;
+            
+            const step = scenario.steps[state.stepIndex];
+            const hintBox = document.getElementById('hint-box');
+            hintBox.textContent = `Nápověda: ${step.hint}`;
+            hintBox.classList.remove('hidden');
+            focusInput();
+        }
+
+        function revealAnswer() {
+            const scenario = SCENARIOS[currentDevice];
+            const state = deviceStates[currentDevice];
+            if (state.stepIndex >= scenario.steps.length) return;
+            
+            const step = scenario.steps[state.stepIndex];
+            const hintBox = document.getElementById('hint-box');
+            hintBox.textContent = `Správný příkaz: ${step.example}`;
+            hintBox.classList.remove('hidden');
+            focusInput();
+        }
+
+        function hideHint() {
+            document.getElementById('hint-box').classList.add('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('completion-modal').classList.add('hidden');
+        }
+
+        // Zpracování zadaného příkazu
+        function handleCommand(rawCmd) {
+            const cmd = rawCmd.trim();
+            const scenario = SCENARIOS[currentDevice];
+            const state = deviceStates[currentDevice];
+            const currentPrompt = getPromptString(state);
+
+            // Uložení do historie příkazů (šipka nahoru/dolů)
+            if (cmd !== '') {
+                state.cmdHistory.push(cmd);
+                state.cmdHistoryPos = state.cmdHistory.length;
+            }
+
+            // Zapsání řádku do terminálu
+            state.history.push({ type: 'cmd', prompt: currentPrompt, text: rawCmd });
+
+            if (cmd === '') {
+                renderTerminal();
+                return;
+            }
+
+            // Pomocný příkaz ?
+            if (cmd === '?') {
+                if (state.stepIndex < scenario.steps.length) {
+                    const step = scenario.steps[state.stepIndex];
+                    state.history.push({ type: 'info', text: `IOS Nápověda pro aktuální krok: ${step.hint}` });
+                } else {
+                    state.history.push({ type: 'info', text: 'Konfigurace je již kompletní!' });
+                }
+                renderTerminal();
+                return;
+            }
+
+            // Kontrola, zda už není hotovo
+            if (state.stepIndex >= scenario.steps.length) {
+                state.history.push({ type: 'info', text: 'Všechny kroky pro toto zařízení jsou již hotové. Můžeš zařízení resetovat nebo přepnout na druhé.' });
+                renderTerminal();
+                return;
+            }
+
+            const currentStep = scenario.steps[state.stepIndex];
+
+            // Validace aktuálního kroku
+            if (currentStep.validate(cmd, state)) {
+                currentStep.apply(state);
+                if (currentStep.output) {
+                    state.history.push({ type: 'system', text: currentStep.output });
+                }
+                state.stepIndex++;
+                hideHint();
+
+                // Kontrola dokončení všech kroků
+                if (state.stepIndex >= scenario.steps.length) {
+                    state.history.push({ type: 'success', text: `\n✅ GRATULACE! Konfigurace ${currentDevice} je kompletní!` });
+                    setTimeout(() => {
+                        const otherDev = currentDevice === 'R1' ? 'Switch S1' : 'Router R1';
+                        document.getElementById('modal-title').textContent = `${currentDevice} je úspěšně nakonfigurován!`;
+                        document.getElementById('modal-desc').textContent = `Zvládl jsi všech ${scenario.steps.length} kroků pro ${currentDevice}. Chceš si ho zopakovat, nebo přejít na ${otherDev}?`;
+                        document.getElementById('modal-next-btn').textContent = `Přejít na ${otherDev} →`;
+                        document.getElementById('completion-modal').classList.remove('hidden');
+                    }, 400);
+                }
+            } else {
+                // Chybný příkaz - simulace Cisco IOS chyby + edukativní zpětná vazba
+                state.history.push({ type: 'error', text: `% Invalid input detected at '^' marker.` });
+                state.history.push({ type: 'warn', text: `   -> Očekává se krok: ${currentStep.desc}` });
+            }
+
+            renderUI();
+        }
+
+        // Vykreslení terminálu
+        function renderTerminal() {
+            const scenario = SCENARIOS[currentDevice];
+            const state = deviceStates[currentDevice];
+
+            document.getElementById('terminal-header-title').textContent = scenario.terminalTitle;
+            promptEl.textContent = getPromptString(state);
+
+            outputEl.innerHTML = '';
+            state.history.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'whitespace-pre-wrap break-words';
+                if (item.type === 'cmd') {
+                    div.innerHTML = `<span class="text-emerald-400 font-bold">${escapeHtml(item.prompt)}</span> <span class="text-white">${escapeHtml(item.text)}</span>`;
+                } else if (item.type === 'error') {
+                    div.className += ' text-rose-400';
+                    div.textContent = item.text;
+                } else if (item.type === 'warn') {
+                    div.className += ' text-amber-300/90 text-xs mb-1';
+                    div.textContent = item.text;
+                } else if (item.type === 'info') {
+                    div.className += ' text-sky-400';
+                    div.textContent = item.text;
+                } else if (item.type === 'success') {
+                    div.className += ' text-emerald-400 font-bold';
+                    div.textContent = item.text;
+                } else {
+                    div.className += ' text-slate-300';
+                    div.textContent = item.text;
+                }
+                outputEl.appendChild(div);
+            });
+
+            outputEl.scrollTop = outputEl.scrollHeight;
+        }
+
+        // Vykreslení levého panelu (úkoly a progress)
+        function renderUI() {
+            renderTerminal();
+
+            const scenario = SCENARIOS[currentDevice];
+            const state = deviceStates[currentDevice];
+            const total = scenario.steps.length;
+            const current = state.stepIndex;
+            const pct = Math.round((current / total) * 100);
+
+            document.getElementById('progress-title').textContent = `Postup konfigurace: ${currentDevice === 'R1' ? 'Router R1' : 'Switch S1'}`;
+            document.getElementById('progress-counter').textContent = `${current} / ${total} (${pct}%)`;
+            document.getElementById('progress-bar').style.width = `${pct}%`;
+
+            // Aktuální úkol box
+            const activePartEl = document.getElementById('active-part-label');
+            const activeDescEl = document.getElementById('active-task-desc');
+
+            if (current < total) {
+                const step = scenario.steps[current];
+                activePartEl.textContent = `Krok ${current + 1} z ${total} • ${step.part}`;
+                activeDescEl.textContent = step.desc;
+            } else {
+                activePartEl.textContent = 'Hotovo!';
+                activeDescEl.textContent = `Všechny příkazy pro ${currentDevice} byly úspěšně zadány.`;
+            }
+
+            // Seznam všech kroků
+            const listEl = document.getElementById('steps-list');
+            listEl.innerHTML = '';
+
+            scenario.steps.forEach((step, idx) => {
+                const isDone = idx < current;
+                const isActive = idx === current;
+
+                const card = document.createElement('div');
+                card.className = `p-3 rounded-lg border text-sm transition-all ${
+                    isDone 
+                        ? 'bg-emerald-950/20 border-emerald-500/30 text-slate-400' 
+                        : isActive 
+                            ? 'bg-blue-900/30 border-blue-500 text-white shadow-md ring-1 ring-blue-500/50' 
+                            : 'bg-slate-900/40 border-slate-800 text-slate-500'
+                }`;
+                if (isActive) card.id = 'active-step-card';
+
+                const icon = isDone ? '✅' : isActive ? '▶️' : '🔒';
+                const cmdBadge = isDone 
+                    ? `<div class="mt-1.5 font-mono-code text-xs text-emerald-400 bg-slate-950/60 px-2 py-1 rounded border border-emerald-500/20 inline-block">${escapeHtml(step.example)}</div>` 
+                    : '';
+
+                card.innerHTML = `
+                    <div class="flex items-start gap-2.5">
+                        <span class="mt-0.5 select-none">${icon}</span>
+                        <div class="flex-1">
+                            <div class="text-[11px] font-semibold uppercase tracking-wider ${isDone ? 'text-emerald-500/80' : isActive ? 'text-blue-400' : 'text-slate-600'}">
+                                ${idx + 1}. ${escapeHtml(step.part)}
+                            </div>
+                            <div class="mt-0.5 ${isDone ? 'line-through decoration-slate-600' : ''}">
+                                ${escapeHtml(step.desc)}
+                            </div>
+                            ${cmdBadge}
+                        </div>
+                    </div>
+                `;
+                listEl.appendChild(card);
+            });
+
+            // Automatické odscrollování na aktivní krok
+            const activeCard = document.getElementById('active-step-card');
+            if (activeCard) {
+                activeCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }
+
+        function escapeHtml(str) {
+            return str
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        // Ovládání klávesnice v terminálu (Enter + šipky pro historii)
+        inputEl.addEventListener('keydown', (e) => {
+            const state = deviceStates[currentDevice];
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const val = inputEl.value;
+                inputEl.value = '';
+                handleCommand(val);
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (state.cmdHistoryPos > 0) {
+                    state.cmdHistoryPos--;
+                    inputEl.value = state.cmdHistory[state.cmdHistoryPos];
+                }
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (state.cmdHistoryPos < state.cmdHistory.length - 1) {
+                    state.cmdHistoryPos++;
+                    inputEl.value = state.cmdHistory[state.cmdHistoryPos];
+                } else {
+                    state.cmdHistoryPos = state.cmdHistory.length;
+                    inputEl.value = '';
+                }
+            }
+        });
+
+        // Start aplikace
+        initDevice('R1');
+        initDevice('S1');
+        renderUI();
+        focusInput();
+    </script>
+</body>
+</html>
